@@ -1,0 +1,41 @@
+sources:
+  betty-db:
+    # Cloud SQL for MySQL instance that holds the store's product catalog.
+    # The Cloud SQL connector authenticates with Application Default Credentials,
+    # so no public IP allow-listing or proxy is needed.
+    kind: cloud-sql-mysql
+    project: ${GOOGLE_CLOUD_PROJECT}
+    region: ${CLOUDSQL_REGION}
+    instance: ${CLOUDSQL_INSTANCE}
+    database: betty
+    user: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+tools:
+  get_product_price:
+    kind: mysql-sql
+    source: betty-db
+    description:
+      Gets the price of products sold at Betty's Bird Boutique. Matches the product
+      name partially and case-insensitively, so "seed" finds "Bird Seed Mix" and
+      "Sunflower Seeds". Returns each matching product name and its price in US dollars.
+    parameters:
+      - name: product_name
+        type: string
+        description: The product name, or part of it, to look up (e.g. "bird bath").
+    statement:
+      SELECT product_name, price FROM products WHERE LOWER(product_name) LIKE CONCAT('%', LOWER(?), '%');
+
+  list_products:
+    kind: mysql-sql
+    source: betty-db
+    description:
+      Lists every product Betty's Bird Boutique sells with its price in US dollars.
+      Use it when the customer asks what the store sells, or when get_product_price
+      finds no match.
+    statement:
+      SELECT product_name, price FROM products ORDER BY product_name;
+
+toolsets:
+  betty-toolset:
+    - get_product_price
+    - list_products
