@@ -28,6 +28,8 @@ write_env() {
 cat > "$ENV_FILE" <<ENV
 export ROOT_PW=${ROOT_PW}
 export MYSQL_USER=betty_app
+export MYSQL_HOST=127.0.0.1
+export MYSQL_PORT=3306
 export MYSQL_PASSWORD=${MYSQL_PASSWORD}
 export CLOUDSQL_REGION=${REGION}
 export CLOUDSQL_INSTANCE=${INSTANCE}

@@ -1,12 +1,11 @@
 sources:
   betty-db:
-    # Cloud SQL for MySQL instance that holds the store's product catalog.
-    # The Cloud SQL connector authenticates with Application Default Credentials,
-    # so no public IP allow-listing or proxy is needed.
-    kind: cloud-sql-mysql
-    project: ${GOOGLE_CLOUD_PROJECT}
-    region: ${CLOUDSQL_REGION}
-    instance: ${CLOUDSQL_INSTANCE}
+    # Cloud SQL for MySQL instance that holds the store's product catalog,
+    # reached through the Cloud SQL Auth Proxy that scripts/run_toolbox.sh starts
+    # on MYSQL_HOST:MYSQL_PORT (127.0.0.1:3306), so no public IP allow-listing is needed.
+    kind: mysql
+    host: ${MYSQL_HOST}
+    port: ${MYSQL_PORT}
     database: betty
     user: ${MYSQL_USER}
     password: ${MYSQL_PASSWORD}

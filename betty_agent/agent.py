@@ -21,7 +21,10 @@ with open(instruction_file_path, "r") as f:
 # turns and reliable function calling more than deep reasoning; the hard facts
 # (prices, hours, staff) come from tools, not from the model. Flash handles
 # tool selection well at a fraction of Pro's latency and price.
-model = os.environ.get("BETTY_MODEL", "gemini-2.5-flash")
+# gemini-3-flash-preview is the current Flash model the lab project can call on
+# the global Vertex AI endpoint (gemini-2.5-flash returned 404 there). Override
+# with BETTY_MODEL if your project has a different Flash version.
+model = os.environ.get("BETTY_MODEL", "gemini-3-flash-preview")
 
 # Product prices come from the Cloud SQL database through MCP Toolbox
 toolbox_url = os.environ.get("TOOLBOX_URL", "http://127.0.0.1:5000")
