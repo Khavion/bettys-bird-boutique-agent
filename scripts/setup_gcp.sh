@@ -24,6 +24,26 @@ if [ -f "$ENV_FILE" ]; then source "$ENV_FILE"; fi
 ROOT_PW="${ROOT_PW:-$(openssl rand -hex 12)}"
 MYSQL_PASSWORD="${MYSQL_PASSWORD:-$(openssl rand -hex 12)}"
 
+write_env() {
+cat > "$ENV_FILE" <<ENV
+export ROOT_PW=${ROOT_PW}
+export MYSQL_USER=betty_app
+export MYSQL_PASSWORD=${MYSQL_PASSWORD}
+export CLOUDSQL_REGION=${REGION}
+export CLOUDSQL_INSTANCE=${INSTANCE}
+export GOOGLE_CLOUD_PROJECT=${PROJECT_ID}
+export GOOGLE_CLOUD_LOCATION=${REGION}
+export GOOGLE_GENAI_USE_VERTEXAI=TRUE
+export DATASTORE_PROJECT_ID=${PROJECT_ID}
+export DATASTORE_LOCATION=global
+export DATASTORE_ENGINE_ID=${ENGINE_ID}
+export TOOLBOX_URL=http://127.0.0.1:5000
+ENV
+chmod 600 "$ENV_FILE"
+}
+# Save the generated passwords before anything else, so a rerun reuses them
+write_env
+
 # 1. Cloud SQL for MySQL
 if ! gcloud sql instances describe "$INSTANCE" >/dev/null 2>&1; then
   gcloud sql instances create "$INSTANCE" --database-version=MYSQL_8_0 \
@@ -39,17 +59,23 @@ gcloud storage buckets describe "$BUCKET" >/dev/null 2>&1 || \
   gcloud storage buckets create "$BUCKET" --location=US --quiet
 gcloud storage cp docs/*.pdf docs/betty_db.sql "$BUCKET/" --quiet
 
-# 3. Load the product table (Cloud SQL import reads the seed file from the bucket)
-SQL_SA="$(gcloud sql instances describe "$INSTANCE" --format='value(serviceAccountEmailAddress)')"
-gcloud storage buckets add-iam-policy-binding "$BUCKET" \
-  --member="serviceAccount:${SQL_SA}" --role=roles/storage.objectViewer --quiet >/dev/null
-gcloud sql import sql "$INSTANCE" "$BUCKET/betty_db.sql" --quiet
-# betty_app may read the catalog (statement runs as root via the import user)
-cat > /tmp/grant.sql <<SQL
-GRANT SELECT ON betty.* TO 'betty_app'@'%';
-SQL
-gcloud storage cp /tmp/grant.sql "$BUCKET/grant.sql" --quiet
-gcloud sql import sql "$INSTANCE" "$BUCKET/grant.sql" --quiet || true
+# 3. Load the product table and grant read access to betty_app.
+# Labs often block bucket IAM changes, so load through the Cloud SQL Auth Proxy instead
+# of "gcloud sql import" (which needs the instance service account to read the bucket).
+gcloud sql users set-password root --instance="$INSTANCE" --host=% --password="$ROOT_PW" --quiet
+CONN="$(gcloud sql instances describe "$INSTANCE" --format='value(connectionName)')"
+PROXY_BIN="$(command -v cloud-sql-proxy || true)"
+if [ -z "$PROXY_BIN" ]; then
+  curl -sSLo /tmp/cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.14.1/cloud-sql-proxy.linux.amd64
+  chmod +x /tmp/cloud-sql-proxy; PROXY_BIN=/tmp/cloud-sql-proxy
+fi
+"$PROXY_BIN" --port 3307 "$CONN" >/tmp/sqlproxy.log 2>&1 &
+PROXY_PID=$!
+sleep 6
+mysql -h 127.0.0.1 -P 3307 -u root -p"$ROOT_PW" < docs/betty_db.sql
+mysql -h 127.0.0.1 -P 3307 -u root -p"$ROOT_PW" -e "GRANT SELECT ON betty.* TO 'betty_app'@'%'; FLUSH PRIVILEGES;"
+mysql -h 127.0.0.1 -P 3307 -u betty_app -p"$MYSQL_PASSWORD" -e "SELECT COUNT(*) AS products FROM betty.products;" || true
+kill "$PROXY_PID" 2>/dev/null || true
 
 # 4. Vertex AI Search: data store with layout parsing + chunking, then a search app
 TOKEN="$(gcloud auth print-access-token)"
@@ -77,19 +103,5 @@ curl -s -X POST "${H[@]}" "${API}/engines?engineId=${ENGINE_ID}" -d "{
 }" | head -c 400; echo
 
 # 5. Env file for toolbox + ADK
-cat > "$ENV_FILE" <<ENV
-export ROOT_PW=${ROOT_PW}
-export MYSQL_USER=betty_app
-export MYSQL_PASSWORD=${MYSQL_PASSWORD}
-export CLOUDSQL_REGION=${REGION}
-export CLOUDSQL_INSTANCE=${INSTANCE}
-export GOOGLE_CLOUD_PROJECT=${PROJECT_ID}
-export GOOGLE_CLOUD_LOCATION=${REGION}
-export GOOGLE_GENAI_USE_VERTEXAI=TRUE
-export DATASTORE_PROJECT_ID=${PROJECT_ID}
-export DATASTORE_LOCATION=global
-export DATASTORE_ENGINE_ID=${ENGINE_ID}
-export TOOLBOX_URL=http://127.0.0.1:5000
-ENV
-chmod 600 "$ENV_FILE"
+write_env
 echo "Done. Run: source ~/.betty.env"
