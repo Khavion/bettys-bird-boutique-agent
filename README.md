@@ -17,5 +17,11 @@ bash scripts/setup_gcp.sh          # Cloud SQL + data, bucket, Vertex AI Search,
 source ~/.betty.env
 bash scripts/run_toolbox.sh &      # MCP Toolbox on 127.0.0.1:5000
 python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
-adk web --port 8000                # open with Web Preview on port 8000, pick betty_agent
+adk web --port 8000 --allow_origins "https://8000-$WEB_HOST"   # Web Preview on port 8000, pick betty_agent
 ```
+
+Notes from running it in the Udacity lab project:
+
+- `BETTY_MODEL` picks the Gemini model (`gemini-3-flash-preview` on the `global` endpoint in `~/.betty.env`). The lab project could not call `gemini-2.5-flash`; `bash scripts/check_models.sh` lists what a project can use.
+- Behind Cloud Shell Web Preview the dev UI loads blank unless the preview origin is allowed. `WEB_HOST` is the host part of the preview URL after `8000-`.
+- If the Vertex AI Search data store call fails on the first try, rerun `bash scripts/setup_search.sh`.
