@@ -57,7 +57,7 @@ gcloud sql users create betty_app --instance="$INSTANCE" --host=% \
 # 2. Bucket with the store documents and the SQL seed file
 gcloud storage buckets describe "$BUCKET" >/dev/null 2>&1 || \
   gcloud storage buckets create "$BUCKET" --location=US --quiet
-gcloud storage cp docs/*.pdf docs/betty_db.sql "$BUCKET/" --quiet
+gcloud storage cp --no-clobber docs/*.pdf docs/betty_db.sql "$BUCKET/" --quiet
 
 # 3. Load the product table and grant read access to betty_app.
 # Labs often block bucket IAM changes, so load through the Cloud SQL Auth Proxy instead
